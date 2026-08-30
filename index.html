@@ -364,7 +364,7 @@
     <!-- スクリプト：GAS連携対応ロジック -->
     <script>
         // デフォルトのGASウェブアプリURL（埋め込み設定）。ローカルに別のURLが保存されていればそちらを優先します。
-        const DEFAULT_GAS_ENDPOINT_URL = 'https://script.google.com/macros/s/AKfycbwrR2tZPvHHMIRYr1l8REYNUPt8IZLpNzR6gmudN9Yd_5-B4dkpArAqGZ48ESikuY3k/exec';
+        const DEFAULT_GAS_ENDPOINT_URL = 'https://script.google.com/macros/s/AKfycbzPDfuBb8H-QthuzX99a6eMKHekKgyMPlaFHSdh_Nmy8GPqOn-5BHlVCro_vfhPEbsLPQ/exec';
         let gasEndpointUrl = localStorage.getItem('minibasket_gas_endpoint') || DEFAULT_GAS_ENDPOINT_URL;
 
         // アプリケーションデータ（初期状態・GASから取得したデータで上書きされます）
@@ -912,6 +912,10 @@
                             <option value="父" ${type==='父'?'selected':''}>父</option>
                             <option value="祖母" ${type==='祖母'?'selected':''}>祖母</option>
                             <option value="祖父" ${type==='祖父'?'selected':''}>祖父</option>
+                            <option value="妹" ${type==='妹'?'selected':''}>妹</option>
+                            <option value="弟" ${type==='弟'?'selected':''}>弟</option>
+                            <option value="姉" ${type==='姉'?'selected':''}>姉</option>
+                            <option value="兄" ${type==='兄'?'selected':''}>兄</option>
                         </select>
                         <button type="button" onclick="document.getElementById('${rowId}').remove(); updateParentRowsUI();" class="text-red-400 hover:text-red-600 text-xs"><i class="fa-solid fa-trash"></i> 削除</button>
                     </div>
