@@ -108,6 +108,14 @@
         </div>
     </header>
 
+    <!-- 同期エラー表示バナー（デバッグ用・常時表示） -->
+    <div id="sync-error-banner" class="hidden bg-red-600 text-white text-xs sm:text-sm px-4 py-3 text-center font-semibold z-30 flex flex-col sm:flex-row items-center justify-center gap-2">
+        <span><i class="fa-solid fa-triangle-exclamation mr-1.5"></i><span id="sync-error-message">クラウドとの同期に失敗しています。表示中のデータは最新でない可能性があります。</span></span>
+        <button onclick="fetchDataFromSheet()" class="bg-white/20 hover:bg-white/30 px-3 py-1 rounded-lg text-xs font-bold transition border border-white/40">
+            <i class="fa-solid fa-rotate mr-1"></i> 再試行
+        </button>
+    </div>
+
     <!-- メインコンテンツ -->
     <main class="flex-grow max-w-5xl w-full mx-auto px-4 py-6">
 
@@ -481,6 +489,8 @@
                         appData = result.data;
                     }
                     showToast('最新データをクラウドから同期しました！');
+                    hideSyncErrorBanner();
+                    setSyncIndicator(true);
                 } else {
                     throw new Error(result.message || 'データ形式エラー');
                 }
@@ -490,9 +500,38 @@
                 if(localStorage.getItem('minibasket_fallback_data')) {
                     appData = JSON.parse(localStorage.getItem('minibasket_fallback_data'));
                 }
-                showToast('オフラインモードまたはURL未接続で動作中');
+                const reason = (err && err.message) ? err.message : '不明なエラー';
+                showToast('オフラインモードまたはURL未接続で動作中（' + reason + '）');
+                showSyncErrorBanner(reason);
+                setSyncIndicator(false);
             }
             renderAll();
+        }
+
+        function showSyncErrorBanner(reason) {
+            const banner = document.getElementById('sync-error-banner');
+            const msg = document.getElementById('sync-error-message');
+            if (msg) {
+                msg.innerText = `クラウドとの同期に失敗しています（原因: ${reason}）。表示中のデータは最新でない可能性があります。`;
+            }
+            if (banner) banner.classList.remove('hidden');
+        }
+
+        function hideSyncErrorBanner() {
+            const banner = document.getElementById('sync-error-banner');
+            if (banner) banner.classList.add('hidden');
+        }
+
+        function setSyncIndicator(isOk) {
+            const indicator = document.getElementById('sync-status-indicator');
+            if (!indicator) return;
+            if (isOk) {
+                indicator.classList.remove('bg-red-400');
+                indicator.classList.add('bg-emerald-400');
+            } else {
+                indicator.classList.remove('bg-emerald-400');
+                indicator.classList.add('bg-red-400');
+            }
         }
 
         async function sendDataToSheet(actionType, payloadData) {
@@ -508,10 +547,17 @@
             showToast('クラウドへ保存中...');
             try {
                 // POSTリクエストでGASにデータを送信
+                // ※ mode:'no-cors' の場合、Content-Type は CORS セーフリストの値
+                //   （text/plain, application/x-www-form-urlencoded, multipart/form-data）
+                //   でなければならない。application/json を指定すると、Safari(iOS)では
+                //   リクエストが正しく送信されない場合がある（Chrome等では黙って通ることがあり
+                //   気づきにくい）。GAS側の doPost は Content-Type に関わらず
+                //   e.postData.contents をそのまま JSON.parse するため、ここでは
+                //   安全な text/plain を使用する。
                 const response = await fetch(gasEndpointUrl, {
                     method: 'POST',
                     mode: 'no-cors', // GAS WebアプリのCORS制限回避用
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({ action: actionType, data: appData })
                 });
                 showToast('クラウド同期が完了しました！');
