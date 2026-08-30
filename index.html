@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>雄勝スピードピアニーズ出欠ポータル</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+    <!-- パスワード認証用モーダル（管理者モードON時用） -->
+    <div id="auth-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl space-y-6 text-center">
+            <div class="w-16 h-16 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center text-3xl mx-auto shadow-inner">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <div>
+                <h2 class="text-xl font-bold text-slate-800">管理者モードの有効化</h2>
+                <p class="text-xs text-slate-500 mt-1">管理者モードにするには、パスワード（合言葉 2026）を入力してください。</p>
+            </div>
+            <form onsubmit="handleAuth(event)" class="space-y-4">
+                <div>
+                    <input type="password" id="auth-password" required placeholder="パスワードを入力 (2026)" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-center focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    <p id="auth-error" class="hidden text-xs text-red-500 mt-1.5">パスワードが違います。</p>
+                </div>
+                <div class="flex space-x-2">
+                    <button type="button" onclick="closeAuthModal()" class="w-1/2 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-sm font-bold transition">
+                        キャンセル
+                    </button>
+                    <button type="submit" class="w-1/2 py-3 bg-amber-600 hover:bg-amber-700 text-white rounded-2xl text-sm font-bold shadow-lg shadow-amber-600/20 transition">
+                        認証する
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ヘッダー -->
+    <header class="bg-emerald-600 text-white shadow-md sticky top-0 z-40">
+        <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div class="flex items-center space-x-3 w-full sm:w-auto justify-between sm:justify-start">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-white text-emerald-600 p-2 rounded-2xl shadow">
+                        <i class="fa-solid fa-basketball text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-lg font-bold tracking-wide">雄勝スピードピアニーズ出欠ポータル</h1>
+                        <p class="text-[10px] sm:text-xs text-emerald-100">団員名簿連動・複数家族対応</p>
+                    </div>
+                </div>
+                <!-- スマホ用 管理者切替ボタン -->
+                <button onclick="toggleAdminMode()" id="admin-toggle-btn-mobile" class="sm:hidden bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] px-2.5 py-1 rounded-xl font-bold transition border border-emerald-500">
+                    <span id="admin-status-text-m">管理者OFF</span>
+                </button>
+            </div>
+            
+            <div class="flex items-center space-x-2 w-full sm:w-auto justify-between sm:justify-end">
+                <nav class="flex space-x-1 bg-emerald-700/60 p-1 rounded-2xl">
+                    <button onclick="switchTab('dashboard')" id="nav-dashboard" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-white text-emerald-800 shadow">
+                        <i class="fa-solid fa-house mr-1"></i> ホーム
+                    </button>
+                    <button onclick="switchTab('attendance')" id="nav-attendance" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition text-white hover:bg-emerald-600">
+                        <i class="fa-solid fa-clipboard-user mr-1"></i> 出欠ボード
+                    </button>
+                    <button onclick="switchTab('roster')" id="nav-roster" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition text-white hover:bg-emerald-600">
+                        <i class="fa-solid fa-users-rectangle mr-1"></i> 団員名簿 <span id="roster-lock-badge" class="ml-1 text-[10px] bg-amber-500 text-white px-1.5 py-0.5 rounded-full"><i class="fa-solid fa-lock"></i></span>
+                    </button>
+                </nav>
+                
+                <!-- PC用 管理者切替ボタン -->
+                <button onclick="toggleAdminMode()" id="admin-toggle-btn-pc" class="hidden sm:flex items-center bg-emerald-700 hover:bg-emerald-800 text-white text-xs px-3.5 py-2 rounded-xl font-bold transition border border-emerald-500 shadow-sm">
+                    <i class="fa-solid fa-shield-halved mr-1.5"></i>
+                    <span id="admin-status-text-pc">管理者モード: OFF</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-grow max-w-5xl w-full mx-auto px-4 py-6">
+
+        <!-- トースト通知 -->
+        <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl transition-all duration-300 transform translate-y-20 opacity-0 z-50 flex items-center space-x-2 text-xs sm:text-sm">
+            <i class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+            <span id="toast-message">操作が完了しました</span>
+        </div>
+
+        <!-- タブ: ダッシュボード（ホーム案内） -->
+        <section id="tab-dashboard" class="space-y-6">
+            <!-- 告知バナー -->
+            <div class="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-3xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
+                <div class="absolute -right-6 -bottom-8 opacity-10 text-9xl">
+                    <i class="fa-solid fa-clipboard-user"></i>
+                </div>
+                <div class="relative z-10">
+                    <div class="flex justify-between items-start">
+                        <span class="bg-white/20 text-xs px-3 py-1 rounded-full font-semibold uppercase tracking-wider">出欠専用ポータル</span>
+                        <!-- 管理者のみお知らせ編集ボタンを表示 -->
+                        <button onclick="openEditAnnouncementModal()" id="edit-announcement-btn" class="hidden bg-white/20 hover:bg-white/30 text-white text-xs px-3 py-1.5 rounded-xl font-semibold transition backdrop-blur-sm border border-white/30">
+                            <i class="fa-solid fa-pen-to-square mr-1"></i> お知らせ編集
+                        </button>
+                    </div>
+                    <h2 id="announcement-title" class="text-xl sm:text-2xl font-bold mt-3">今週末の練習試合・出欠回答受付中！</h2>
+                    <p id="announcement-desc" class="mt-2 text-emerald-100 text-xs sm:text-sm max-w-2xl leading-relaxed">登録された団員名簿からご家庭を選択し、複数の団員やお父様・お母様の出欠状況をそれぞれ個別に登録できます。</p>
+                    <div class="mt-5 flex flex-wrap gap-3">
+                        <button onclick="switchTab('attendance')" class="bg-white text-emerald-700 hover:bg-emerald-50 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold shadow transition flex items-center">
+                            <i class="fa-solid fa-clipboard-user mr-2"></i> 出欠回答ボードを見る
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- クイックカード -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div onclick="switchTab('attendance')" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition cursor-pointer group">
+                    <div class="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition">
+                        <i class="fa-solid fa-child"></i>
+                    </div>
+                    <h3 class="font-bold text-slate-800 text-lg">名簿連動 出欠管理</h3>
+                    <p class="text-xs text-slate-500 mt-1">あらかじめ登録された名簿からご家庭を選び、複数団員や保護者それぞれの出欠状況を個別に登録・集計できます。</p>
+                    <div class="mt-4 text-xs font-semibold text-emerald-600 flex items-center">出欠を入力する <i class="fa-solid fa-arrow-right ml-1"></i></div>
+                </div>
+
+                <div onclick="switchTab('roster')" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 hover:shadow-md transition cursor-pointer group">
+                    <div class="w-12 h-12 bg-teal-50 text-teal-600 rounded-2xl flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition">
+                        <i class="fa-solid fa-users-rectangle"></i>
+                    </div>
+                    <h3 class="font-bold text-slate-800 text-lg">団員名簿の管理（管理者用）</h3>
+                    <p class="text-xs text-slate-500 mt-1">管理者は事前に各家庭の名称や所属団員を登録・編集できます。新しいご家庭の追加もここから行えます。</p>
+                    <div class="mt-4 text-xs font-semibold text-teal-600 flex items-center">名簿を確認する <i class="fa-solid fa-arrow-right ml-1"></i></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- タブ: 出欠確認専用 -->
+        <section id="tab-attendance" class="hidden space-y-6">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-clipboard-user text-emerald-600 mr-2"></i> 出欠確認ボード
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-1">ご家庭名を選択して、団員（複数可）および保護者（母・父など）の出欠をそれぞれ回答します。イベントごとの専用共有リンクも作成できます。</p>
+                </div>
+                <!-- 管理者のみイベント追加可能 -->
+                <button onclick="openAddAttendanceModal()" id="btn-add-attendance" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-2xl text-sm font-semibold shadow transition items-center">
+                    <i class="fa-solid fa-plus mr-1.5"></i> 新規イベントを追加
+                </button>
+            </div>
+            <div id="attendance-list" class="space-y-4"></div>
+        </section>
+
+        <!-- タブ: 団員名簿管理 -->
+        <section id="tab-roster" class="hidden space-y-6">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-users-rectangle text-teal-600 mr-2"></i> 団員名簿・ご家庭一覧
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-1">出欠回答時に選択されるご家庭と団員のお名前リストです（管理者モードで編集・追加可能）。</p>
+                </div>
+                <button onclick="openRosterModal()" id="btn-add-family" class="hidden bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-2xl text-sm font-semibold shadow transition items-center">
+                    <i class="fa-solid fa-plus mr-1.5"></i> ご家庭・団員を追加
+                </button>
+            </div>
+            <div id="roster-list" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+        </section>
+
+    </main>
+
+    <!-- お知らせ編集用モーダル（管理者用） -->
+    <div id="announcement-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-800">お知らせの編集</h3>
+                <button onclick="closeAnnouncementModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <form onsubmit="saveAnnouncement(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">タイトル</label>
+                    <input type="text" id="edit-ann-title" required class="w-full px-4 py-2.5 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">本文・説明</label>
+                    <textarea id="edit-ann-desc" rows="4" required class="w-full px-4 py-2.5 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                </div>
+                <div class="flex justify-end space-x-2 pt-2">
+                    <button type="button" onclick="closeAnnouncementModal()" class="px-4 py-2.5 border border-slate-200 rounded-2xl text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">キャンセル</button>
+                    <button type="submit" class="px-5 py-2.5 bg-emerald-600 text-white rounded-2xl text-sm font-semibold hover:bg-emerald-700 transition">変更を保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- イベント追加用モーダル（管理者用） -->
+    <div id="add-event-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="event-modal-title" class="text-lg font-bold text-slate-800">新規出欠イベントの追加</h3>
+                <button onclick="closeAddAttendanceModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <form onsubmit="handleEventSubmit(event)" class="space-y-4">
+                <input type="hidden" id="event-edit-id" value="">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">イベントタイトル</label>
+                    <input type="text" id="event-title" required placeholder="例：【練習試合】vs 〇〇ミニバス" class="w-full px-4 py-2.5 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">予定日</label>
+                    <input type="date" id="event-date-val" required class="w-full px-4 py-2.5 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">詳細・集合時間など</label>
+                    <textarea id="event-desc" rows="3" placeholder="例：集合 8:30 / 相手校体育館にて" class="w-full px-4 py-2.5 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                </div>
+                <div class="flex justify-end space-x-2 pt-2">
+                    <button type="button" onclick="closeAddAttendanceModal()" class="px-4 py-2.5 border border-slate-200 rounded-2xl text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">キャンセル</button>
+                    <button type="submit" id="event-submit-btn" class="px-5 py-2.5 bg-emerald-600 text-white rounded-2xl text-sm font-semibold hover:bg-emerald-700 transition">イベントを追加</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 団員名簿登録・編集モーダル（管理者用） -->
+    <div id="roster-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="roster-modal-title" class="text-lg font-bold text-slate-800">ご家庭・団員名簿の登録</h3>
+                <button onclick="closeRosterModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <form onsubmit="saveFamilyRoster(event)" class="space-y-4">
+                <input type="hidden" id="roster-edit-index" value="-1">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">ご家庭の名称（例：佐藤家）</label>
+                    <input type="text" id="roster-family-name" required placeholder="例：佐藤家" class="w-full px-4 py-2.5 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                </div>
+
+                <div class="p-4 bg-teal-50/50 rounded-2xl border border-teal-100 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-teal-800 uppercase tracking-wider">所属する団員（複数可）</span>
+                        <button type="button" onclick="addRosterChildRow()" class="text-xs bg-teal-600 hover:bg-teal-700 text-white px-2.5 py-1 rounded-xl font-semibold transition flex items-center shadow-sm">
+                            <i class="fa-solid fa-plus mr-1"></i> 団員を追加
+                        </button>
+                    </div>
+                    <div id="roster-children-container" class="space-y-2">
+                        <!-- 動的に追加 -->
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-2">
+                    <button type="button" onclick="closeRosterModal()" class="px-4 py-2.5 border border-slate-200 rounded-2xl text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">キャンセル</button>
+                    <button type="submit" class="px-5 py-2.5 bg-teal-600 text-white rounded-2xl text-sm font-semibold hover:bg-teal-700 transition">名簿に保存する</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 出欠回答用モーダル（名簿選択・複数団員・保護者動的対応版） -->
+    <div id="attendance-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-800">出欠の回答・変更</h3>
+                <button onclick="closeAttendanceModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <form onsubmit="submitAttendance(event)" class="space-y-5">
+                <input type="hidden" id="attend-event-id">
+
+                <!-- 記入者（名簿セレクト） -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">ご家庭を選択してください <span class="text-red-500">*</span></label>
+                    <select id="attend-family-select" onchange="onFamilySelectChange()" required class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="">-- ご家庭名を選択 --</option>
+                    </select>
+                </div>
+
+                <!-- 1. 団員（複数対応）セクション -->
+                <div class="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-100 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-2 text-emerald-800 font-bold text-xs uppercase tracking-wider">
+                            <i class="fa-solid fa-child text-emerald-600"></i>
+                            <span>団員（ご兄弟など複数参加対応）</span>
+                        </div>
+                        <button type="button" onclick="addAttendanceChildRow()" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-xl font-semibold transition flex items-center shadow-sm">
+                            <i class="fa-solid fa-plus mr-1"></i> 団員を追加
+                        </button>
+                    </div>
+                    <div id="attendance-children-container" class="space-y-3">
+                        <!-- 動的に団員入力欄が追加されます -->
+                    </div>
+                </div>
+
+                <!-- 2. 保護者（母、父、祖母、祖父、妹、弟、姉、兄）セクション -->
+                <div class="p-4 bg-blue-50/50 rounded-2xl border border-blue-100 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-2 text-blue-800 font-bold text-xs uppercase tracking-wider">
+                            <i class="fa-solid fa-user-shield text-blue-600"></i>
+                            <span>保護者（家族）の帯同状況</span>
+                        </div>
+                        <button type="button" onclick="addParentRow()" class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 rounded-xl font-semibold transition flex items-center shadow-sm">
+                            <i class="fa-solid fa-plus mr-1"></i> 保護者を追加
+                        </button>
+                    </div>
+                    <div id="parents-container" class="space-y-3">
+                        <!-- 動的に保護者入力欄が追加されます -->
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-2">
+                    <button type="button" onclick="closeAttendanceModal()" class="px-4 py-2.5 border border-slate-200 rounded-2xl text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">キャンセル</button>
+                    <button type="submit" class="px-5 py-2.5 bg-emerald-600 text-white rounded-2xl text-sm font-semibold hover:bg-emerald-700 transition">回答を保存する</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- フッター -->
+    <footer class="bg-white border-t border-slate-200 mt-12 py-6 text-center text-xs text-slate-400">
+        <p>&copy; 2026 ミニバス出欠管理ポータル All rights reserved.</p>
+    </footer>
+
+    <!-- スクリプト -->
+    <script>
+        // 初期データ（名簿および出欠イベント）
+        let appData = {
+            announcement: {
+                title: "今週末の練習試合・出欠回答受付中！",
+                desc: "登録された団員名簿からご家庭を選択し、複数の団員やお父様・お母様の出欠状況をそれぞれ個別に登録できます。"
+            },
+            roster: [
+                { familyName: "佐藤家", children: ["佐藤 健太（6年）", "佐藤 優太（3年）"] },
+                { familyName: "田中家", children: ["田中 蓮（5年）"] },
+                { familyName: "鈴木家", children: ["鈴木 美咲（4年）", "鈴木 翔太（1年）"] },
+                { familyName: "高橋家", children: ["高橋 悠人（6年）"] }
+            ],
+            attendance: [
+                { 
+                    id: 101, 
+                    title: "【練習試合】vs 〇〇小ミニバス", 
+                    eventDate: "2026-06-06", 
+                    desc: "集合 8:30 / 相手校体育館にて", 
+                    responses: [
+                        { 
+                            id: 1, 
+                            familyName: "佐藤家", 
+                            children: [
+                                { name: "佐藤 健太（6年）", status: "出席", note: "" },
+                                { name: "佐藤 優太（3年）", status: "出席", note: "見学・応援" }
+                            ],
+                            parents: [
+                                { type: "母", status: "帯同・現地応援", carpool: "車出し可能（4人乗車OK）", note: "他3名乗車できます" }
+                            ]
+                        },
+                        { 
+                            id: 2, 
+                            familyName: "田中家", 
+                            children: [
+                                { name: "田中 蓮（5年）", status: "出席", note: "少し遅れます" }
+                            ],
+                            parents: [
+                                { type: "父", status: "帯同・現地応援", carpool: "車出し可能（2〜3人乗車OK）", note: "直行します" }
+                            ]
+                        }
+                    ], 
+                    date: "2026-05-28" 
+                }
+            ]
+        };
+
+        let isAdminMode = false;
+
+        // 日付文字列に曜日を付与するヘルパー関数
+        function formatDateWithDay(dateString) {
+            if (!dateString) return '未定';
+            const parts = dateString.split('-');
+            if (parts.length !== 3) return dateString;
+            const d = new Date(parts[0], parts[1] - 1, parts[2]);
+            if (isNaN(d.getTime())) return dateString;
+            const days = ['日', '月', '火', '水', '木', '金', '土'];
+            const dayName = days[d.getDay()];
+            return `${parts[0]}年${Number(parts[1])}月${Number(parts[2])}日（${dayName}）`;
+        }
+
+        // ローカルストレージからの読み込み
+        if (localStorage.getItem('minibasket_portal_data_v9')) {
+            try {
+                appData = JSON.parse(localStorage.getItem('minibasket_portal_data_v9'));
+            } catch(e) {}
+        }
+
+        // URLパラメータ（イベントID）をチェックして該当イベントタブへ誘導、またはハイライトする処理
+        window.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const eventParam = urlParams.get('event');
+            if (eventParam) {
+                switchTab('attendance');
+                // 少し遅延させてDOM描画後に該当イベントまでスムーズスクロール＆ハイライト
+                setTimeout(() => {
+                    const eventCard = document.getElementById(`event-card-${eventParam}`);
+                    if (eventCard) {
+                        eventCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        eventCard.classList.add('ring-4', 'ring-emerald-400', 'transition-all', 'duration-700');
+                        setTimeout(() => {
+                            eventCard.classList.remove('ring-4', 'ring-emerald-400');
+                        }, 2500);
+                    }
+                }, 300);
+            }
+        });
+
+        function saveData() {
+            try {
+                localStorage.setItem('minibasket_portal_data_v9', JSON.stringify(appData));
+            } catch(e) {}
+        }
+
+        function toggleAdminMode() {
+            if (!isAdminMode) {
+                document.getElementById('auth-password').value = '';
+                document.getElementById('auth-error').classList.add('hidden');
+                document.getElementById('auth-modal').classList.remove('hidden');
+            } else {
+                isAdminMode = false;
+                updateAdminUIState();
+                showToast('管理者モードをOFFにしました');
+                renderAll();
+            }
+        }
+
+        function closeAuthModal() {
+            document.getElementById('auth-modal').classList.add('hidden');
+        }
+
+        function handleAuth(e) {
+            e.preventDefault();
+            const pass = document.getElementById('auth-password').value;
+            if (pass === '2026' || pass === 'minibasket') {
+                isAdminMode = true;
+                closeAuthModal();
+                updateAdminUIState();
+                showToast('管理者モードをONにしました！名簿の編集やイベント追加が可能です。');
+                renderAll();
+            } else {
+                document.getElementById('auth-error').classList.remove('hidden');
+            }
+        }
+
+        function updateAdminUIState() {
+            const statusPC = document.getElementById('admin-status-text-pc');
+            const statusM = document.getElementById('admin-status-text-m');
+            const btnPC = document.getElementById('admin-toggle-btn-pc');
+            const btnM = document.getElementById('admin-toggle-btn-mobile');
+            
+            if (isAdminMode) {
+                if(statusPC) statusPC.innerText = "管理者モード: ON";
+                if(statusM) statusM.innerText = "管理者ON";
+                if(btnPC) { btnPC.classList.remove('bg-emerald-700'); btnPC.classList.add('bg-amber-600', 'hover:bg-amber-700'); }
+                if(btnM) { btnM.classList.remove('bg-emerald-700'); btnM.classList.add('bg-amber-600'); }
+            } else {
+                if(statusPC) statusPC.innerText = "管理者モード: OFF";
+                if(statusM) statusM.innerText = "管理者OFF";
+                if(btnPC) { btnPC.classList.remove('bg-amber-600', 'hover:bg-amber-700'); btnPC.classList.add('bg-emerald-700'); }
+                if(btnM) { btnM.classList.remove('bg-amber-600'); btnM.classList.add('bg-emerald-700'); }
+            }
+        }
+
+        function switchTab(tabName) {
+            if (tabName === 'roster' && !isAdminMode) {
+                showToast('「団員名簿管理」は管理者モード（合言葉必要）でのみご利用いただけます。');
+                toggleAdminMode();
+                return;
+            }
+
+            const tabs = ['dashboard', 'attendance', 'roster'];
+            tabs.forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const navBtn = document.getElementById(`nav-${t}`);
+                if(navBtn) {
+                    navBtn.className = "px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition text-white hover:bg-emerald-600";
+                }
+            });
+
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+            const activeNav = document.getElementById(`nav-${tabName}`);
+            if(activeNav) {
+                activeNav.className = "px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-white text-emerald-800 shadow";
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            renderAll();
+        }
+
+        function renderAll() {
+            if(appData.announcement) {
+                document.getElementById('announcement-title').innerText = appData.announcement.title;
+                document.getElementById('announcement-desc').innerText = appData.announcement.desc;
+            }
+
+            const annEditBtn = document.getElementById('edit-announcement-btn');
+            const addEventBtn = document.getElementById('btn-add-attendance');
+            const addFamilyBtn = document.getElementById('btn-add-family');
+            const rosterLockBadge = document.getElementById('roster-lock-badge');
+
+            if (isAdminMode) {
+                if(annEditBtn) annEditBtn.classList.remove('hidden');
+                if(addEventBtn) addEventBtn.classList.remove('hidden');
+                if(addFamilyBtn) addFamilyBtn.classList.remove('hidden');
+                if(rosterLockBadge) rosterLockBadge.classList.add('hidden');
+            } else {
+                if(annEditBtn) annEditBtn.classList.add('hidden');
+                if(addEventBtn) addEventBtn.classList.add('hidden');
+                if(addFamilyBtn) addFamilyBtn.classList.add('hidden');
+                if(rosterLockBadge) rosterLockBadge.classList.remove('hidden');
+            }
+
+            renderAttendance();
+            renderRoster();
+        }
+
+        function renderRoster() {
+            const container = document.getElementById('roster-list');
+            if(!isAdminMode) {
+                container.innerHTML = '<div class="col-span-2 text-center py-10 text-slate-500 text-sm bg-white rounded-3xl border border-slate-100 space-y-3"><div class="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center text-xl mx-auto"><i class="fa-solid fa-lock"></i></div><p class="font-bold">団員名簿管理は管理者限定機能です。</p><p class="text-xs text-slate-400">上部の「管理者モード」ボタンからパスワードを入力してログインしてください。</p></div>';
+                return;
+            }
+
+            if(!appData.roster || appData.roster.length === 0) {
+                container.innerHTML = '<div class="col-span-2 text-center py-10 text-slate-400 text-sm bg-white rounded-3xl border border-slate-100">登録されているご家庭名簿がありません。</div>';
+                return;
+            }
+
+            container.innerHTML = appData.roster.map((fam, index) => `
+                <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 flex flex-col justify-between space-y-3">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold text-base text-slate-800"><i class="fa-solid fa-house-chimney text-teal-600 mr-2"></i>${fam.familyName}</h3>
+                            <div class="flex items-center space-x-1">
+                                <button onclick="openRosterModal(${index})" class="p-1.5 text-slate-400 hover:text-teal-600 text-xs" title="編集">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                                <button onclick="deleteFamily(${index})" class="p-1.5 text-slate-400 hover:text-red-500 text-xs" title="削除">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="mt-2 text-xs text-slate-600 space-y-1">
+                            <span class="font-semibold text-teal-800"><i class="fa-solid fa-child mr-1"></i>所属団員:</span>
+                            <ul class="pl-5 list-disc space-y-0.5">
+                                ${fam.children && fam.children.length > 0 ? fam.children.map(c => `<li>${c}</li>`).join('') : '<li class="text-slate-400">団員未登録</li>'}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderAttendance() {
+            const container = document.getElementById('attendance-list');
+            if(appData.attendance.length === 0) {
+                container.innerHTML = '<div class="text-center py-10 text-slate-400 text-sm bg-white rounded-3xl border border-slate-100">現在募集中の出欠確認はありません。</div>';
+                return;
+            }
+
+            container.innerHTML = appData.attendance.map(event => {
+                let totalMemberAttending = 0;
+                let totalMemberAbsent = 0;
+                let totalParentAttending = 0;
+                let totalParentAbsent = 0;
+                let totalCarPool = 0;
+
+                event.responses.forEach(r => {
+                    if(r.children) {
+                        r.children.forEach(c => {
+                            if(c.status === '出席') totalMemberAttending++;
+                            else if(c.status === '欠席') totalMemberAbsent++;
+                        });
+                    }
+                    if(r.parents) {
+                        r.parents.forEach((p, pIndex) => {
+                            if(p.status === '帯同・現地応援') totalParentAttending++;
+                            else if(p.status === '不参加') totalParentAbsent++;
+
+                            if(pIndex === 0 && p.carpool && p.carpool.includes('車出し可能')) {
+                                totalCarPool++;
+                            }
+                        });
+                    }
+                });
+
+                const formattedDate = formatDateWithDay(event.eventDate);
+
+                return `
+                    <div id="event-card-${event.id}" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-5 transition-all">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="flex items-center flex-wrap gap-2">
+                                    <span class="bg-emerald-50 text-emerald-700 text-xs px-2.5 py-1 rounded-xl font-semibold"><i class="fa-regular fa-calendar mr-1"></i> 予定日: ${formattedDate}</span>
+                                    <button onclick="copyEventShareText(${event.id})" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] px-3 py-1 rounded-xl font-bold transition flex items-center shadow-sm border border-emerald-200" title="このイベント専用の個別共有リンク付き案内をコピー">
+                                        <i class="fa-solid fa-share-nodes mr-1.5 text-emerald-600"></i> このイベントの共有リンクをコピー
+                                    </button>
+                                </div>
+                                <h3 class="font-bold text-xl text-slate-800 mt-2">${event.title}</h3>
+                                <p class="text-xs text-slate-500 mt-0.5">${event.desc || ''}</p>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <button onclick="openAttendanceModal(${event.id})" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-3 rounded-2xl transition shadow-sm flex items-center">
+                                    <i class="fa-solid fa-pen-to-square mr-1.5"></i> 出欠を回答・変更
+                                </button>
+                                ${isAdminMode ? `
+                                    <button onclick="openEditEventModal(${event.id})" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-3 rounded-2xl transition shadow-sm flex items-center" title="イベント編集">
+                                        <i class="fa-solid fa-pen mr-1"></i> 編集
+                                    </button>
+                                    <button onclick="deleteEvent(${event.id})" class="text-slate-300 hover:text-red-500 text-xs p-2" title="イベント削除">
+                                        <i class="fa-solid fa-trash text-base"></i>
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </div>
+
+                        <!-- 集計バー -->
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-semibold pt-2 border-t border-slate-100">
+                            <div class="bg-emerald-50 text-emerald-800 p-3 rounded-2xl flex items-center justify-between">
+                                <span><i class="fa-solid fa-child mr-1"></i> 団員出席:</span>
+                                <span class="text-sm font-bold">${totalMemberAttending}名</span>
+                            </div>
+                            <div class="bg-red-50 text-red-800 p-3 rounded-2xl flex items-center justify-between">
+                                <span><i class="fa-solid fa-child-reaching mr-1"></i> 団員欠席:</span>
+                                <span class="text-sm font-bold">${totalMemberAbsent}名</span>
+                            </div>
+                            <div class="bg-blue-50 text-blue-800 p-3 rounded-2xl flex items-center justify-between">
+                                <span><i class="fa-solid fa-user-shield mr-1"></i> 保護者帯同:</span>
+                                <span class="text-sm font-bold">${totalParentAttending}名</span>
+                            </div>
+                            <div class="bg-indigo-50 text-indigo-800 p-3 rounded-2xl flex items-center justify-between">
+                                <span><i class="fa-solid fa-car mr-1"></i> 車出し台数:</span>
+                                <span class="text-sm font-bold">${totalCarPool}台</span>
+                            </div>
+                        </div>
+
+                        <!-- 詳細回答リスト -->
+                        <div class="space-y-3">
+                            <h4 class="text-xs font-bold text-slate-600 tracking-wider uppercase">ご家庭ごとの回答一覧</h4>
+                            ${event.responses.length === 0 ? '<p class="text-xs text-slate-400 py-2">まだ回答がありません。</p>' : `
+                                <div class="space-y-3">
+                                    ${event.responses.map(res => `
+                                        <div class="bg-slate-50/80 p-4 rounded-2xl border border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                                            <div class="flex items-start space-x-3">
+                                                <div class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+                                                    <i class="fa-solid fa-house"></i>
+                                                </div>
+                                                <div class="space-y-1.5">
+                                                    <div class="flex items-center space-x-2">
+                                                        <span class="font-bold text-slate-800 text-sm">${res.familyName}</span>
+                                                    </div>
+                                                    
+                                                    <!-- 団員情報リスト -->
+                                                    <div class="space-y-1 text-slate-700">
+                                                        <div class="text-emerald-800 font-semibold"><i class="fa-solid fa-child mr-1"></i>団員:</div>
+                                                        <ul class="pl-4 space-y-0.5 list-disc">
+                                                            ${res.children && res.children.length > 0 ? res.children.map(c => `
+                                                                <li>
+                                                                    <span class="font-bold">${c.name}</span>: 
+                                                                    <span class="font-semibold ${c.status==='出席'?'text-emerald-600':'text-red-600'}">${c.status}</span>
+                                                                    ${c.note ? ` (${c.note})` : ''}
+                                                                </li>
+                                                            `).join('') : '<li class="text-slate-400">団員登録なし</li>'}
+                                                        </ul>
+                                                    </div>
+
+                                                    <!-- 保護者情報リスト -->
+                                                    <div class="pt-1 space-y-1 text-slate-600 border-t border-slate-200/60 mt-1">
+                                                        <div class="text-blue-800 font-semibold"><i class="fa-solid fa-user-shield mr-1"></i>保護者:</div>
+                                                        <ul class="pl-4 space-y-0.5 list-disc">
+                                                            ${res.parents && res.parents.length > 0 ? res.parents.map((p, pIdx) => `
+                                                                <li>
+                                                                    <span class="font-bold">${p.type}</span>: 
+                                                                    <span class="font-semibold ${p.status==='帯同・現地応援'?'text-blue-600':'text-slate-400'}">${p.status}</span>
+                                                                    ${pIdx === 0 && p.carpool ? ` / ${p.carpool}` : ''}
+                                                                    ${p.note ? ` (${p.note})` : ''}
+                                                                </li>
+                                                            `).join('') : '<li class="text-slate-400">保護者未登録</li>'}
+                                                        </ul>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="flex items-center justify-end space-x-2 shrink-0">
+                                                <button onclick="openAttendanceModal(${event.id}, ${res.id})" class="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl font-semibold transition">
+                                                    <i class="fa-solid fa-pen mr-1"></i> 編集
+                                                </button>
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // お知らせ編集
+        function openEditAnnouncementModal() {
+            if(!isAdminMode) {
+                showToast('管理者モードをONにしてください');
+                return;
+            }
+            document.getElementById('edit-ann-title').value = appData.announcement ? appData.announcement.title : '';
+            document.getElementById('edit-ann-desc').value = appData.announcement ? appData.announcement.desc : '';
+            document.getElementById('announcement-modal').classList.remove('hidden');
+        }
+
+        function closeAnnouncementModal() {
+            document.getElementById('announcement-modal').classList.add('hidden');
+        }
+
+        function saveAnnouncement(e) {
+            e.preventDefault();
+            const title = document.getElementById('edit-ann-title').value;
+            const desc = document.getElementById('edit-ann-desc').value;
+            appData.announcement = { title, desc };
+            saveData();
+            closeAnnouncementModal();
+            renderAll();
+            showToast('お知らせを更新しました！');
+        }
+
+        // イベント追加モーダル
+        function openAddAttendanceModal() {
+            document.getElementById('event-edit-id').value = '';
+            document.getElementById('event-modal-title').innerText = '新規出欠イベントの追加';
+            document.getElementById('event-submit-btn').innerText = 'イベントを追加';
+            document.getElementById('event-title').value = '';
+            document.getElementById('event-date-val').value = new Date().toISOString().split('T')[0];
+            document.getElementById('event-desc').value = '';
+            document.getElementById('add-event-modal').classList.remove('hidden');
+        }
+
+        // イベント編集モーダル
+        function openEditEventModal(eventId) {
+            if(!isAdminMode) return;
+            const target = appData.attendance.find(ev => ev.id === eventId);
+            if(!target) return;
+
+            document.getElementById('event-edit-id').value = target.id;
+            document.getElementById('event-modal-title').innerText = '出欠イベントの編集';
+            document.getElementById('event-submit-btn').innerText = '変更を保存';
+            document.getElementById('event-title').value = target.title;
+            document.getElementById('event-date-val').value = target.eventDate || new Date().toISOString().split('T')[0];
+            document.getElementById('event-desc').value = target.desc || '';
+            document.getElementById('add-event-modal').classList.remove('hidden');
+        }
+
+        function closeAddAttendanceModal() {
+            document.getElementById('add-event-modal').classList.add('hidden');
+        }
+
+        function handleEventSubmit(e) {
+            e.preventDefault();
+            const editId = document.getElementById('event-edit-id').value;
+            const title = document.getElementById('event-title').value;
+            const eventDate = document.getElementById('event-date-val').value;
+            const desc = document.getElementById('event-desc').value;
+            const today = new Date().toISOString().split('T')[0];
+
+            if (editId) {
+                // 編集
+                const target = appData.attendance.find(ev => ev.id === Number(editId));
+                if (target) {
+                    target.title = title;
+                    target.eventDate = eventDate;
+                    target.desc = desc;
+                    showToast('イベント情報を更新しました！');
+                }
+            } else {
+                // 新規追加
+                const newEvent = {
+                    id: Date.now(),
+                    title,
+                    eventDate,
+                    desc,
+                    responses: [],
+                    date: today
+                };
+                appData.attendance.unshift(newEvent);
+                showToast('新しい出欠イベントを追加しました！');
+            }
+
+            saveData();
+            closeAddAttendanceModal();
+            renderAll();
+        }
+
+        // 名簿モーダル操作
+        function openRosterModal(index = -1) {
+            document.getElementById('roster-edit-index').value = index;
+            const container = document.getElementById('roster-children-container');
+            container.innerHTML = '';
+
+            if(index >= 0) {
+                document.getElementById('roster-modal-title').innerText = 'ご家庭名簿の編集';
+                const fam = appData.roster[index];
+                document.getElementById('roster-family-name').value = fam.familyName;
+                if(fam.children && fam.children.length > 0) {
+                    fam.children.forEach(c => addRosterChildRow(c));
+                } else {
+                    addRosterChildRow();
+                }
+            } else {
+                document.getElementById('roster-modal-title').innerText = '新規ご家庭・団員の登録';
+                document.getElementById('roster-family-name').value = '';
+                addRosterChildRow();
+            }
+            document.getElementById('roster-modal').classList.remove('hidden');
+        }
+
+        function closeRosterModal() {
+            document.getElementById('roster-modal').classList.add('hidden');
+        }
+
+        function addRosterChildRow(childName = '') {
+            const container = document.getElementById('roster-children-container');
+            const rowId = 'r-child-' + Math.random().toString(36).substr(2, 9);
+            const html = `
+                <div id="${rowId}" class="flex items-center space-x-2">
+                    <input type="text" class="roster-child-input w-full px-3 py-2 bg-white border border-teal-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-teal-500" required placeholder="例：佐藤 健太（6年）" value="${childName}">
+                    <button type="button" onclick="document.getElementById('${rowId}').remove()" class="text-red-400 hover:text-red-600 px-2 text-xs">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', html);
+        }
+
+        function saveFamilyRoster(e) {
+            e.preventDefault();
+            const index = Number(document.getElementById('roster-edit-index').value);
+            const familyName = document.getElementById('roster-family-name').value;
+            
+            const childInputs = document.querySelectorAll('.roster-child-input');
+            const children = [];
+            childInputs.forEach(inp => {
+                if(inp.value.trim()) children.push(inp.value.trim());
+            });
+
+            if(children.length === 0) {
+                showToast('少なくとも1名の団員名を入力してください。');
+                return;
+            }
+
+            const familyObj = { familyName, children };
+
+            if(index >= 0) {
+                appData.roster[index] = familyObj;
+            } else {
+                appData.roster.push(familyObj);
+            }
+
+            saveData();
+            closeRosterModal();
+            renderAll();
+            showToast('名簿を保存しました！');
+        }
+
+        function deleteFamily(index) {
+            if(!isAdminMode) return;
+            appData.roster.splice(index, 1);
+            saveData();
+            renderAll();
+            showToast('ご家庭名簿を削除しました');
+        }
+
+        // 団員入力行の動的追加（出欠回答用）
+        function addAttendanceChildRow(name = '', status = '出席', note = '') {
+            const container = document.getElementById('attendance-children-container');
+            const rowId = 'att-child-' + Math.random().toString(36).substr(2, 9);
+            const html = `
+                <div id="${rowId}" class="bg-white p-3 rounded-2xl border border-emerald-100 space-y-2 relative">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold text-emerald-800">団員情報</span>
+                        <button type="button" onclick="document.getElementById('${rowId}').remove()" class="text-red-400 hover:text-red-600 text-xs">
+                            <i class="fa-solid fa-trash"></i> 削除
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">団員のお名前・学年</label>
+                            <input type="text" class="att-child-name w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" required placeholder="例：佐藤 健太（6年）" value="${name}">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">ステータス</label>
+                            <select class="att-child-status w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <option value="出席" ${status==='出席'?'selected':''}>出席</option>
+                                <option value="欠席" ${status==='欠席'?'selected':''}>欠席</option>
+                                <option value="遅刻・早退" ${status==='遅刻・早退'?'selected':''}>遅刻・早退</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <input type="text" class="att-child-note w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="団員の備考（遅刻時間など）" value="${note}">
+                    </div>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', html);
+        }
+
+        // 保護者入力行の動的追加（出欠回答用）
+        function addParentRow(type = '母', status = '帯同・現地応援', carpool = '車出し不可', note = '') {
+            const container = document.getElementById('parents-container');
+            const rowId = 'parent-row-' + Math.random().toString(36).substr(2, 9);
+            const isFirst = container.children.length === 0;
+
+            const html = `
+                <div id="${rowId}" class="parent-row-item bg-white p-3.5 rounded-2xl border border-blue-100 space-y-2.5 relative" data-is-first="${isFirst}">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-2">
+                            <select class="parent-type-select px-2.5 py-1 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="母" ${type==='母'?'selected':''}>母</option>
+                                <option value="父" ${type==='父'?'selected':''}>父</option>
+                                <option value="祖母" ${type==='祖母'?'selected':''}>祖母</option>
+                                <option value="祖父" ${type==='祖父'?'selected':''}>祖父</option>
+                                <option value="妹" ${type==='妹'?'selected':''}>妹</option>
+                                <option value="弟" ${type==='弟'?'selected':''}>弟</option>
+                                <option value="姉" ${type==='姉'?'selected':''}>姉</option>
+                                <option value="兄" ${type==='兄'?'selected':''}>兄</option>
+                            </select>
+                        </div>
+                        <button type="button" onclick="removeParentRow('${rowId}')" class="text-red-400 hover:text-red-600 text-xs">
+                            <i class="fa-solid fa-trash"></i> 削除
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 ${isFirst ? 'sm:grid-cols-2' : ''} gap-2">
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-500 mb-1">ステータス</label>
+                            <select class="parent-status-select w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="帯同・現地応援" ${status==='帯同・現地応援'?'selected':''}>帯同・現地応援</option>
+                                <option value="不参加" ${status==='不参加'?'selected':''}>不参加</option>
+                            </select>
+                        </div>
+                        ${isFirst ? `
+                        <div class="carpool-container">
+                            <label class="block text-[10px] font-semibold text-slate-500 mb-1">車出し可否</label>
+                            <select class="parent-carpool-select w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="車出し可能（4人乗車OK）" ${carpool==='車出し可能（4人乗車OK）'?'selected':''}>車出し可能（4人乗車OK）</option>
+                                <option value="車出し可能（2〜3人乗車OK）" ${carpool==='車出し可能（2〜3人乗車OK）'?'selected':''}>車出し可能（2〜3人乗車OK）</option>
+                                <option value="車出し要相談" ${carpool==='車出し要相談'?'selected':''}>車出し要相談</option>
+                                <option value="車出し不可" ${carpool==='車出し不可'?'selected':''}>車出し不可</option>
+                            </select>
+                        </div>
+                        ` : ''}
+                    </div>
+                    <div>
+                        <input type="text" class="parent-note-input w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="保護者の備考（例：◯時〜参加等）" value="${note}">
+                    </div>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', html);
+            updateParentRowsUI();
+        }
+
+        function removeParentRow(rowId) {
+            document.getElementById(rowId).remove();
+            updateParentRowsUI();
+        }
+
+        function updateParentRowsUI() {
+            const rows = document.querySelectorAll('#parents-container > div');
+            rows.forEach((row, index) => {
+                const gridDiv = row.querySelector('.grid');
+                const existingCarpool = row.querySelector('.carpool-container');
+                
+                if (index === 0) {
+                    row.setAttribute('data-is-first', 'true');
+                    gridDiv.classList.add('sm:grid-cols-2');
+                    if (!existingCarpool) {
+                        const carpoolHtml = `
+                            <div class="carpool-container">
+                                <label class="block text-[10px] font-semibold text-slate-500 mb-1">車出し可否</label>
+                                <select class="parent-carpool-select w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    <option value="車出し可能（4人乗車OK）">車出し可能（4人乗車OK）</option>
+                                    <option value="車出し可能（2〜3人乗車OK）">車出し可能（2〜3人乗車OK）</option>
+                                    <option value="車出し要相談">車出し要相談</option>
+                                    <option value="車出し不可">車出し不可</option>
+                                </select>
+                            </div>
+                        `;
+                        gridDiv.insertAdjacentHTML('beforeend', carpoolHtml);
+                    }
+                } else {
+                    row.setAttribute('data-is-first', 'false');
+                    gridDiv.classList.remove('sm:grid-cols-2');
+                    if (existingCarpool) {
+                        existingCarpool.remove();
+                    }
+                }
+            });
+        }
+
+        function openAttendanceModal(eventId, responseId = null) {
+            document.getElementById('attend-event-id').value = eventId;
+            
+            const famSelect = document.getElementById('attend-family-select');
+            famSelect.innerHTML = '<option value="">-- ご家庭名を選択 --</option>' + appData.roster.map(f => `<option value="${f.familyName}">${f.familyName}</option>`).join('');
+
+            const targetEvent = appData.attendance.find(ev => ev.id === eventId);
+            if (!targetEvent) return;
+
+            const childrenContainer = document.getElementById('attendance-children-container');
+            const parentsContainer = document.getElementById('parents-container');
+            childrenContainer.innerHTML = '';
+            parentsContainer.innerHTML = '';
+
+            if (responseId) {
+                const res = targetEvent.responses.find(r => r.id === responseId);
+                if (res) {
+                    famSelect.value = res.familyName;
+                    
+                    if(res.children && res.children.length > 0) {
+                        res.children.forEach(c => addAttendanceChildRow(c.name, c.status, c.note));
+                    } else {
+                        addAttendanceChildRow();
+                    }
+
+                    if(res.parents && res.parents.length > 0) {
+                        res.parents.forEach((p, idx) => {
+                            addParentRow(p.type, p.status, p.carpool || '車出し不可', p.note);
+                        });
+                    } else {
+                        addParentRow('母', '帯同・現地応援', '車出し不可', '');
+                    }
+                }
+            } else {
+                famSelect.value = '';
+                addAttendanceChildRow();
+                addParentRow('母', '帯同・現地応援', '車出し不可', '');
+            }
+
+            document.getElementById('attendance-modal').classList.remove('hidden');
+        }
+
+        function onFamilySelectChange() {
+            const familyName = document.getElementById('attend-family-select').value;
+            if(!familyName) return;
+
+            const famObj = appData.roster.find(f => f.familyName === familyName);
+            if(famObj && famObj.children && famObj.children.length > 0) {
+                const childrenContainer = document.getElementById('attendance-children-container');
+                childrenContainer.innerHTML = '';
+                famObj.children.forEach(cName => {
+                    addAttendanceChildRow(cName, '出席', '');
+                });
+            }
+        }
+
+        function closeAttendanceModal() {
+            document.getElementById('attendance-modal').classList.add('hidden');
+        }
+
+        function submitAttendance(e) {
+            e.preventDefault();
+            const eventId = Number(document.getElementById('attend-event-id').value);
+            const familyName = document.getElementById('attend-family-select').value;
+
+            if(!familyName) {
+                showToast('ご家庭名を選択してください。');
+                return;
+            }
+
+            const childRows = document.querySelectorAll('#attendance-children-container > div');
+            const children = [];
+            childRows.forEach(row => {
+                const name = row.querySelector('.att-child-name').value;
+                const status = row.querySelector('.att-child-status').value;
+                const note = row.querySelector('.att-child-note').value;
+                if(name.trim()) {
+                    children.push({ name, status, note });
+                }
+            });
+
+            if(children.length === 0) {
+                showToast('少なくとも1名の団員名を入力してください。');
+                return;
+            }
+
+            const parentRows = document.querySelectorAll('#parents-container > div');
+            const parents = [];
+            parentRows.forEach((row, index) => {
+                const type = row.querySelector('.parent-type-select').value;
+                const status = row.querySelector('.parent-status-select').value;
+                const note = row.querySelector('.parent-note-input').value;
+                let carpool = '車出し不可';
+                if (index === 0) {
+                    const carpoolSel = row.querySelector('.parent-carpool-select');
+                    if (carpoolSel) carpool = carpoolSel.value;
+                }
+                parents.push({ type, status, carpool, note });
+            });
+
+            const targetEvent = appData.attendance.find(ev => ev.id === eventId);
+            if(targetEvent) {
+                const responseObj = {
+                    id: Date.now(),
+                    familyName,
+                    children,
+                    parents
+                };
+
+                const existingIndex = targetEvent.responses.findIndex(r => r.familyName === familyName);
+
+                if(existingIndex >= 0) {
+                    responseObj.id = targetEvent.responses[existingIndex].id;
+                    targetEvent.responses[existingIndex] = responseObj;
+                } else {
+                    targetEvent.responses.push(responseObj);
+                }
+
+                saveData();
+                closeAttendanceModal();
+                renderAll();
+                showToast(`${familyName}様の出欠回答を保存しました！`);
+            }
+        }
+
+        function deleteEvent(eventId) {
+            if(!isAdminMode) return;
+            appData.attendance = appData.attendance.filter(e => e.id !== eventId);
+            saveData();
+            renderAll();
+            showToast('イベントを削除しました');
+        }
+
+        // イベント毎の固有共有リンク・案内文コピー機能
+        function copyEventShareText(eventId) {
+            const targetEvent = appData.attendance.find(e => e.id === eventId);
+            if (!targetEvent) return;
+
+            const formattedDate = formatDateWithDay(targetEvent.eventDate);
+            // クリーンなベースURLにイベントIDパラメータ（?event=ID）を付与して個別リンク化
+            let baseUrl = window.location.href.split('#')[0].split('?')[0];
+            let eventSpecificUrl = `${baseUrl}?event=${targetEvent.id}`;
+            
+            // 参加人数などの簡単な集計
+            let attendingCount = 0;
+            let absentCount = 0;
+            let parentAttendingCount = 0;
+            let carPoolCount = 0;
+
+            targetEvent.responses.forEach(r => {
+                if(r.children) {
+                    r.children.forEach(c => {
+                        if(c.status === '出席') attendingCount++;
+                        else if(c.status === '欠席') absentCount++;
+                    });
+                }
+                if(r.parents) {
+                    r.parents.forEach((p, pIndex) => {
+                        if(p.status === '帯同・現地応援') parentAttendingCount++;
+                        if(pIndex === 0 && p.carpool && p.carpool.includes('車出し可能')) {
+                            carPoolCount++;
+                        }
+                    });
+                }
+            });
+
+            const shareText = `🏀 【雄勝スピードピアニーズ出欠確認】\n` +
+                `━━━━━━━━━━━━━━\n` +
+                `■ イベント: ${targetEvent.title}\n` +
+                `■ 予定日時: ${formattedDate}\n` +
+                (targetEvent.desc ? `■ 詳細: ${targetEvent.desc}\n` : '') +
+                `------------------------------------\n` +
+                `現在: 団員出席 ${attendingCount}名 / 団員欠席 ${absentCount}名\n` +
+                `保護者帯同 ${parentAttendingCount}名 / 車出し ${carPoolCount}台\n` +
+                `------------------------------------\n` +
+                `ご家族の皆様、上記イベントの出欠入力およびご確認をお願いいたします。\n\n` +
+                `🔗 このイベントの専用回答リンク:\n${eventSpecificUrl}\n` +
+                `━━━━━━━━━━━━━━`;
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(shareText).then(() => {
+                    showToast('「' + targetEvent.title + '」の個別共有リンク付き案内文をコピーしました！');
+                }).catch(() => {
+                    fallbackCopyText(shareText);
+                });
+            } else {
+                fallbackCopyText(shareText);
+            }
+        }
+
+        function fallbackCopyText(text) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";  // 画面外に配置
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    showToast('個別共有リンク付きの案内文をコピーしました！');
+                } else {
+                    showToast('コピーに失敗しました。');
+                }
+            } catch (err) {
+                showToast('コピー機能がサポートされていません。');
+            }
+            document.body.removeChild(textArea);
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').innerText = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // 初期表示
+        switchTab('attendance');
+    </script>
+</body>
+</html>
