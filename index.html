@@ -460,7 +460,19 @@
             showToast('クラウドからデータを取得中...');
             try {
                 // GETリクエストでスプレッドシートの全データをJSON取得
-                const response = await fetch(gasEndpointUrl);
+                // ※ iPhone (Safari) 等でGETリクエストがキャッシュされ、他端末で更新した
+                //   最新データが反映されない問題を防ぐため、キャッシュを明示的に無効化し、
+                //   URLにも毎回変わるパラメータ（キャッシュバスター）を付与して必ず
+                //   サーバーへ新規リクエストが飛ぶようにする。
+                const cacheBustUrl = gasEndpointUrl + (gasEndpointUrl.includes('?') ? '&' : '?') + '_ts=' + Date.now();
+                const response = await fetch(cacheBustUrl, {
+                    method: 'GET',
+                    cache: 'no-store',
+                    headers: {
+                        'Cache-Control': 'no-cache, no-store, must-revalidate',
+                        'Pragma': 'no-cache'
+                    }
+                });
                 if (!response.ok) throw new Error('サーバーからの取得に失敗しました');
                 const result = await response.json();
                 
