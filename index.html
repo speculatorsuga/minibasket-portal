@@ -363,8 +363,9 @@
 
     <!-- スクリプト：GAS連携対応ロジック -->
     <script>
-        // デフォルトまたはローカル保存されているGASウェブアプリURL
-        let gasEndpointUrl = localStorage.getItem('minibasket_gas_endpoint') || '';
+        // デフォルトのGASウェブアプリURL（埋め込み設定）。ローカルに別のURLが保存されていればそちらを優先します。
+        const DEFAULT_GAS_ENDPOINT_URL = 'https://script.google.com/macros/s/AKfycbwrR2tZPvHHMIRYr1l8REYNUPt8IZLpNzR6gmudN9Yd_5-B4dkpArAqGZ48ESikuY3k/exec';
+        let gasEndpointUrl = localStorage.getItem('minibasket_gas_endpoint') || DEFAULT_GAS_ENDPOINT_URL;
 
         // アプリケーションデータ（初期状態・GASから取得したデータで上書きされます）
         let appData = {
@@ -403,13 +404,14 @@
 
         // 起動時の初期化処理
         window.addEventListener('DOMContentLoaded', () => {
-            if (!gasEndpointUrl) {
-                // 初回起動時などでURL未設定なら設定モーダルを促す
+            // URLはあらかじめ埋め込み済みのため、通常は自動でデータ取得を行います。
+            if (gasEndpointUrl) {
+                fetchDataFromSheet();
+            } else {
+                // 万が一URLが空の場合のみ、管理者向けに設定モーダルを促します。
                 setTimeout(() => {
                     openGasConfigModal();
                 }, 500);
-            } else {
-                fetchDataFromSheet();
             }
 
             // URLパラメータによるイベントハイライト対応
